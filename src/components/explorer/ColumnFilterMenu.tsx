@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, ListFilter } from "lucide-react";
-import { Popover } from "radix-ui";
+import { useId, useMemo, useState } from "react";
+import { ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getFilterChoices, NUMBER_OPERATORS, type ColumnFilter, type JsonObject } from "@/lib/json-table";
 import { cn } from "@/lib/utils";
 
@@ -16,37 +18,53 @@ type ColumnFilterMenuProps = {
 
 export function ColumnFilterMenu(props: ColumnFilterMenuProps) {
   const { label, value } = props;
+  const summary = value && describeFilter(value);
 
   return (
-    <Popover.Root>
-      <Popover.Trigger asChild>
+    <Popover>
+      <PopoverTrigger asChild>
         <Button
           type="button"
           size="icon-xs"
           variant="ghost"
-          title={`${label} filtern`}
-          aria-label={value ? `${label} filtern (aktiv)` : `${label} filtern`}
-          className={cn("text-muted-foreground", value && "bg-accent text-accent-foreground")}
+          title={summary || `${label} filtern`}
+          aria-label={summary ? `Aktiver Filter für ${label} (${summary})` : `${label} filtern`}
+          className={cn(
+            "text-muted-foreground data-[state=open]:bg-accent",
+            value && "bg-violet-100 text-violet-800 hover:bg-violet-200 hover:text-violet-900 data-[state=open]:bg-violet-200 dark:bg-violet-950 dark:text-violet-200 dark:hover:bg-violet-900 dark:hover:text-violet-100 dark:data-[state=open]:bg-violet-900"
+          )}
         >
           <ListFilter aria-hidden="true" />
         </Button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          aria-label={`Filter für ${label}`}
-          align="start"
-          sideOffset={6}
-          collisionPadding={12}
-          className="z-30 max-h-[var(--radix-popover-content-available-height)] w-60 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto rounded-lg border bg-popover p-2 text-sm text-popover-foreground shadow-lg"
-        >
-          <FilterFields {...props} />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent
+        aria-label={`Filter für ${label}`}
+        align="start"
+        sideOffset={6}
+        collisionPadding={12}
+        className="max-h-(--radix-popover-content-available-height) w-60 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto p-2 text-sm"
+      >
+        <FilterFields {...props} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
+export function describeFilter(filter: ColumnFilter) {
+  const conditions: string[] = [];
+  if (filter.text) conditions.push(`Enthält ${JSON.stringify(filter.text)}`);
+  if (filter.number) conditions.push(`${filter.operator ?? "="} ${filter.number}`);
+  if (filter.values) conditions.push(filter.values.map(formatOption).join(", ") || "Keine Werte");
+  return conditions.join(" · ");
+}
+
+function formatOption(option: NonNullable<ColumnFilter["values"]>[number]) {
+  if (option === undefined) return "Feld fehlt";
+  return typeof option === "string" ? JSON.stringify(option) : String(option);
+}
+
 function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuProps) {
+  const id = useId();
   const { numeric, options } = useMemo(() => getFilterChoices(rows, field), [rows, field]);
   const filter = value ?? {};
   const selected = filter.values ?? options;
@@ -96,14 +114,15 @@ function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuP
           <div className="max-h-44 overflow-y-auto">
             {options.map((option, index) => {
               const checked = selected.includes(option);
-              const optionLabel = option === undefined ? "Feld fehlt" : typeof option === "string" ? JSON.stringify(option) : String(option);
+              const optionLabel = formatOption(option);
+              const optionId = `${id}-${index}`;
               return (
-                <label key={index} className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent">
-                  <input
-                    type="checkbox"
-                    className="size-3.5 shrink-0 accent-current"
+                <label key={index} htmlFor={optionId} className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent">
+                  <Checkbox
+                    id={optionId}
+                    className="size-3.5"
                     checked={checked}
-                    onChange={() => {
+                    onCheckedChange={() => {
                       const values = checked ? selected.filter((entry) => entry !== option) : [...selected, option];
                       update({ values: options.every((entry) => values.includes(entry)) ? undefined : values });
                     }}
@@ -124,22 +143,22 @@ function NumberFilter({ filter, update }: { filter: ColumnFilter; update: (chang
   const operator = filter.operator ?? draftOperator;
   return (
     <>
-      <div className="relative">
-        <select
-          aria-label="Vergleich"
-          className="h-8 appearance-none rounded-md border bg-background pr-6 pl-2 font-mono outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          value={operator}
-          onChange={(event) => {
-            const nextOperator = NUMBER_OPERATORS.find((entry) => entry === event.currentTarget.value);
-            if (!nextOperator) return;
-            setDraftOperator(nextOperator);
-            if (filter.number) update({ operator: nextOperator });
-          }}
-        >
-          {NUMBER_OPERATORS.map((operator) => <option key={operator} value={operator}>{operator}</option>)}
-        </select>
-        <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 size-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      </div>
+      <Select
+        value={operator}
+        onValueChange={(value) => {
+          const nextOperator = NUMBER_OPERATORS.find((entry) => entry === value);
+          if (!nextOperator) return;
+          setDraftOperator(nextOperator);
+          if (filter.number) update({ operator: nextOperator });
+        }}
+      >
+        <SelectTrigger aria-label="Vergleich" size="sm" className="shrink-0 gap-1 px-2 font-mono">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" className="min-w-0">
+          {NUMBER_OPERATORS.map((operator) => <SelectItem key={operator} value={operator} className="font-mono">{operator}</SelectItem>)}
+        </SelectContent>
+      </Select>
       <Input
         aria-label="Zahl"
         placeholder="Zahl"

@@ -87,6 +87,25 @@ export function stringifyJson(value: JsonValue, indentation?: number) {
   }
 }
 
+const structuredSearchText = new WeakMap<JsonObject | JsonValue[], string>();
+
+export function getCellText(value: CellValue): string {
+  if (value === undefined) return "";
+  if (isStructured(value)) {
+    const cached = structuredSearchText.get(value);
+    if (cached !== undefined) return cached;
+    const text = stringifyJson(value, 2) ?? "";
+    structuredSearchText.set(value, text);
+    return text;
+  }
+  return typeof value === "string" && !value.trim() ? JSON.stringify(value) : String(value);
+}
+
+export function createSearchMatcher(query: string) {
+  const term = query.trim();
+  return term ? new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu") : undefined;
+}
+
 const collator = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
 
 function compare(left: string | number, right: string | number) {

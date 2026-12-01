@@ -9,10 +9,12 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowDownUp, ArrowUp, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { ColumnFilterMenu } from "@/components/explorer/ColumnFilterMenu";
+import { ColumnFilterMenu, describeFilter } from "@/components/explorer/ColumnFilterMenu";
 import { Button } from "@/components/ui/button";
 import {
+  createSearchMatcher,
   getCell,
+  getCellText,
   isStructured,
   matchesFilter,
   propertyPath,
@@ -36,10 +38,11 @@ type Detail = {
   value: JsonValue;
 };
 
-export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields: string[] }) {
+export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; fields: string[]; query: string }) {
   const { path, rows } = dataset;
   const [detail, setDetail] = useState<Detail | null>(null);
   const detailTrigger = useRef<HTMLButtonElement>(null);
+  const search = useMemo(() => createSearchMatcher(query), [query]);
 
   const columns = useMemo<ColumnDef<JsonObject, CellValue>[]>(() => fields.map((field) => ({
     id: FIELD_PREFIX + field,
@@ -53,7 +56,10 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
   const table = useReactTable({
     data: rows,
     columns,
+    state: { globalFilter: search },
     initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
+    getColumnCanGlobalFilter: () => true,
+    globalFilterFn: (row, columnId, matcher: RegExp) => matcher.test(getCellText(row.getValue(columnId))),
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -61,7 +67,8 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
   });
 
   const visibleCount = table.getFilteredRowModel().rows.length;
-  const filtered = table.getAllLeafColumns().some((column) => column.getIsFiltered());
+  const filtered = table.getState().columnFilters.length > 0;
+  const limited = filtered || Boolean(search);
   const { pageIndex } = table.getState().pagination;
   const pageCount = table.getPageCount();
 
@@ -79,7 +86,7 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
           <table aria-label="JSON-Objekte" className="w-full border-separate border-spacing-0 text-left text-sm">
             <thead className="sticky top-0 z-10 bg-muted">
               <tr>
-                <th scope="col" className="w-1 border-b px-2.5 font-mono text-xs font-normal text-muted-foreground">
+                <th scope="col" className="w-1 border-b px-2.5 pt-2.5 align-top font-mono text-xs font-normal text-muted-foreground">
                   <span aria-hidden="true">#</span>
                   <span className="sr-only">Zeile</span>
                 </th>
@@ -88,22 +95,29 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
                   const label = field.trim() ? field : JSON.stringify(field);
                   const sort = column.getIsSorted();
                   const SortIcon = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : ArrowDownUp;
+                  const sortDirection = sort === "asc" ? "Aufsteigend" : sort === "desc" ? "Absteigend" : null;
+                  const sortLabel = sortDirection ? `Nach ${label} sortieren (${sortDirection.toLowerCase()})` : `Nach ${label} sortieren`;
+                  const filter = column.getFilterValue() as ColumnFilter | undefined;
+                  const filterSummary = filter && describeFilter(filter);
 
                   return (
                     <th
                       key={column.id}
                       scope="col"
                       aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : undefined}
-                      className="border-b py-1.5 pr-1.5 pl-1"
+                      className="border-b py-1.5 pr-1.5 pl-1 align-top"
                     >
                       <div className="flex items-center justify-between gap-0.5">
                         <Button
                           type="button"
                           size="xs"
                           variant="ghost"
-                          className="min-w-0 justify-start font-mono"
-                          title={`Nach ${label} sortieren`}
-                          aria-label={`Nach ${label} sortieren`}
+                          className={cn(
+                            "min-w-0 justify-start font-mono",
+                            sort && "bg-sky-100 text-sky-800 hover:bg-sky-200 hover:text-sky-900 dark:bg-sky-950 dark:text-sky-200 dark:hover:bg-sky-900 dark:hover:text-sky-100"
+                          )}
+                          title={sortLabel}
+                          aria-label={sortLabel}
                           onClick={() => column.toggleSorting()}
                         >
                           <span className="max-w-40 truncate">{label}</span>
@@ -113,10 +127,20 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
                           field={field}
                           label={label}
                           rows={rows}
-                          value={column.getFilterValue() as ColumnFilter | undefined}
+                          value={filter}
                           onChange={(value) => column.setFilterValue(value)}
                         />
                       </div>
+                      {sortDirection && (
+                        <span aria-hidden="true" className="mt-1 block px-1.5 text-xs font-medium text-sky-800 dark:text-sky-200">
+                          {sortDirection}
+                        </span>
+                      )}
+                      {filterSummary && (
+                        <span title={filterSummary} className="mt-1 block max-w-48 truncate px-1.5 text-xs font-medium text-violet-800 dark:text-violet-200">
+                          {filterSummary}
+                        </span>
+                      )}
                     </th>
                   );
                 })}
@@ -143,7 +167,8 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
                     </td>
                     {row.getVisibleCells().map((cell) => {
                       const field = cell.column.id.slice(FIELD_PREFIX.length);
-                      const value = getCell(row.original, field);
+                      const value = cell.getValue<CellValue>();
+                      const preview = search && searchPreview(getCellText(value), search);
                       return (
                         <td key={cell.id} className="border-b px-2.5 py-1.5">
                           {isStructured(value) ? (
@@ -151,14 +176,19 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
                               type="button"
                               size="xs"
                               variant="outline"
-                              className="font-mono font-normal"
+                              className={cn(
+                                "font-mono font-normal",
+                                preview && "h-auto max-w-60 justify-start py-1 text-left whitespace-normal"
+                              )}
                               aria-label={`${field} in ${rowLabel} ansehen`}
                               onClick={(event) => openDetail(event.currentTarget, { title: field || '""', path: propertyPath(rowPath, field), value })}
                             >
-                              {Array.isArray(value) ? `Array (${value.length})` : `Objekt (${Object.keys(value).length})`}
+                              {preview
+                                ? <span className="min-w-0 wrap-anywhere">{preview}</span>
+                                : Array.isArray(value) ? `Array (${value.length})` : `Objekt (${Object.keys(value).length})`}
                             </Button>
                           ) : (
-                            <ScalarCell value={value} />
+                            <ScalarCell value={value} preview={preview} />
                           )}
                         </td>
                       );
@@ -169,7 +199,7 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
               {visibleCount === 0 && (
                 <tr>
                   <td colSpan={columns.length + 1} className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    Keine Zeilen entsprechen den Filtern.
+                    {search ? "Keine Treffer für die Volltextsuche." : "Keine Zeilen entsprechen den Filtern."}
                   </td>
                 </tr>
               )}
@@ -180,7 +210,7 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
         <span role="status" className="tabular-nums">
-          {formatCount.format(visibleCount)}{filtered ? ` von ${formatCount.format(rows.length)}` : ""} {rows.length === 1 && !filtered ? "Zeile" : "Zeilen"}
+          {formatCount.format(visibleCount)}{limited ? ` von ${formatCount.format(rows.length)}` : ""} {rows.length === 1 && !limited ? "Zeile" : "Zeilen"}
         </span>
         <div className="flex items-center gap-2">
           {filtered && (
@@ -224,7 +254,10 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
                   </Dialog.Close>
                 </div>
                 <pre tabIndex={0} className="min-h-0 overflow-auto bg-[#1e1e1e] p-3 font-mono text-sm text-[#d4d4d4] outline-none focus-visible:ring-2 focus-visible:ring-inset">
-                  {stringifyJson(detail.value, 2) ?? "Dieser Wert ist zu tief verschachtelt für die Detailansicht."}
+                  <HighlightedText
+                    text={stringifyJson(detail.value, 2) ?? "Dieser Wert ist zu tief verschachtelt für die Detailansicht."}
+                    search={search}
+                  />
                 </pre>
               </>
             )}
@@ -235,22 +268,43 @@ export function JsonDataTable({ dataset, fields }: { dataset: JsonArray; fields:
   );
 }
 
-function ScalarCell({ value }: { value: CellValue }) {
+function ScalarCell({ value, preview }: { value: CellValue; preview?: ReturnType<typeof searchPreview> }) {
   if (value === undefined) {
     return <span className="text-muted-foreground" title="Feld fehlt">—<span className="sr-only"> Feld fehlt</span></span>;
   }
-  if (value === null) {
-    return <span className="font-mono text-xs italic text-muted-foreground">null</span>;
-  }
-
-  const text = typeof value === "string" && !value.trim() ? JSON.stringify(value) : String(value);
+  const text = getCellText(value);
   return (
     <span title={text} className={cn(
-      "block max-w-60 truncate",
+      "block max-w-60",
+      preview ? "wrap-anywhere whitespace-pre-wrap" : "truncate",
+      value === null && "font-mono text-xs italic text-muted-foreground",
       typeof value === "number" && "text-right font-mono text-xs text-blue-700 dark:text-blue-300",
       typeof value === "boolean" && "font-mono text-xs text-violet-700 dark:text-violet-300"
     )}>
-      {text}
+      {preview ?? text}
     </span>
   );
+}
+
+function searchPreview(text: string, search: RegExp) {
+  const match = search.exec(text);
+  if (!match) return null;
+
+  const start = Math.max(0, match.index - 24);
+  const end = Math.max(start + 64, match.index + match[0].length + 16);
+  return (
+    <>
+      {start > 0 && "…"}
+      <HighlightedText text={text.slice(start, end)} search={search} />
+      {end < text.length && "…"}
+    </>
+  );
+}
+
+function HighlightedText({ text, search }: { text: string; search?: RegExp }) {
+  if (!search) return text;
+  const parts = text.split(new RegExp(`(${search.source})`, search.flags));
+  return parts.map((part, index) => index % 2 === 0 ? part : (
+    <mark key={index} className="rounded-sm bg-amber-200 text-amber-950 dark:bg-amber-300">{part}</mark>
+  ));
 }

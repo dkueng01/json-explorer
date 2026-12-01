@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import { CodeEditor } from "@/components/editor/CodeEditor";
 import { ViewControls } from "@/components/editor/ViewControls";
+import { JsonToolsMenu } from "@/components/JsonToolsMenu";
 import { ExplorerPane } from "@/components/explorer/ExplorerPane";
 import { Button } from "@/components/ui/button";
 import { parseInput } from "@/lib/json-table";
@@ -82,7 +83,7 @@ export default function JsonExplorerPage() {
           <p className="text-xs text-muted-foreground">Erkunde JSON-Arrays als Tabelle. Filtere und sortiere Spalten direkt im Browser.</p>
         </div>
 
-        <div className="relative z-20 ml-auto flex items-center gap-3">
+        <div className="relative z-20 ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
           <div role="status" className="flex items-center gap-2 text-xs font-medium">
             <span className={cn(
               "flex items-center gap-1.5",
@@ -93,13 +94,16 @@ export default function JsonExplorerPage() {
             </span>
           </div>
 
-          <ViewControls
-            view={view}
-            onLayoutChange={(layout) => updateView({ ...view, layout })}
-            onPaneChange={setPaneVisibility}
-            onIntroChange={(showIntro) => updateView({ ...view, showIntro })}
-            triggerRef={viewTrigger}
-          />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ViewControls
+              view={view}
+              onLayoutChange={(layout) => updateView({ ...view, layout })}
+              onPaneChange={setPaneVisibility}
+              onIntroChange={(showIntro) => updateView({ ...view, showIntro })}
+              triggerRef={viewTrigger}
+            />
+            <JsonToolsMenu currentTool="explorer" />
+          </div>
         </div>
       </header>
 

@@ -82,7 +82,8 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
       {rows.length === 0 ? (
         <p className="grid flex-1 place-content-center p-4 text-center text-sm text-muted-foreground">Dieses Array ist leer.</p>
       ) : (
-        <div role="region" aria-label="Tabellenbereich" tabIndex={0} className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset">
+        // Keep absolutely positioned screen-reader text inside the table scroller.
+        <div role="region" aria-label="Tabellenbereich" tabIndex={0} className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset">
           <table aria-label="JSON-Objekte" className="w-full border-separate border-spacing-0 text-left text-sm">
             <thead className="sticky top-0 z-10 bg-muted">
               <tr>

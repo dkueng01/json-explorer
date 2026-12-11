@@ -10,6 +10,7 @@ import {
 import { ArrowDown, ArrowDownUp, ArrowUp, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { ColumnFilterMenu, describeFilter } from "@/components/explorer/ColumnFilterMenu";
+import { useLanguage } from "@/components/LanguageProvider";
 import { Button } from "@/components/ui/button";
 import {
   createSearchMatcher,
@@ -30,7 +31,6 @@ import { cn } from "@/lib/utils";
 
 const FIELD_PREFIX = "field:";
 const PAGE_SIZE = 50;
-const formatCount = new Intl.NumberFormat("de");
 
 type Detail = {
   title: string;
@@ -39,6 +39,8 @@ type Detail = {
 };
 
 export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; fields: string[]; query: string }) {
+  const { locale, messages } = useLanguage();
+  const formatCount = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const { path, rows } = dataset;
   const [detail, setDetail] = useState<Detail | null>(null);
   const detailTrigger = useRef<HTMLButtonElement>(null);
@@ -80,26 +82,26 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
   return (
     <>
       {rows.length === 0 ? (
-        <p className="grid flex-1 place-content-center p-4 text-center text-sm text-muted-foreground">Dieses Array ist leer.</p>
+        <p className="grid flex-1 place-content-center p-4 text-center text-sm text-muted-foreground">{messages.emptyArray}</p>
       ) : (
         // Keep absolutely positioned screen-reader text inside the table scroller.
-        <div role="region" aria-label="Tabellenbereich" tabIndex={0} className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset">
-          <table aria-label="JSON-Objekte" className="w-full border-separate border-spacing-0 text-left text-sm">
+        <div role="region" aria-label={messages.tableRegion} tabIndex={0} className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset">
+          <table aria-label={messages.jsonObjects} className="w-full border-separate border-spacing-0 text-left text-sm">
             <thead className="sticky top-0 z-10 bg-muted">
               <tr>
                 <th scope="col" className="w-1 border-b px-2.5 pt-2.5 align-top font-mono text-xs font-normal text-muted-foreground">
                   <span aria-hidden="true">#</span>
-                  <span className="sr-only">Zeile</span>
+                  <span className="sr-only">{messages.row}</span>
                 </th>
                 {table.getAllLeafColumns().map((column) => {
                   const field = column.id.slice(FIELD_PREFIX.length);
                   const label = field.trim() ? field : JSON.stringify(field);
                   const sort = column.getIsSorted();
                   const SortIcon = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : ArrowDownUp;
-                  const sortDirection = sort === "asc" ? "Aufsteigend" : sort === "desc" ? "Absteigend" : null;
-                  const sortLabel = sortDirection ? `Nach ${label} sortieren (${sortDirection.toLowerCase()})` : `Nach ${label} sortieren`;
+                  const sortDirection = sort === "asc" ? messages.ascending : sort === "desc" ? messages.descending : null;
+                  const sortLabel = messages.sortBy(label) + (sortDirection ? ` (${sortDirection.toLocaleLowerCase(locale)})` : "");
                   const filter = column.getFilterValue() as ColumnFilter | undefined;
-                  const filterSummary = filter && describeFilter(filter);
+                  const filterSummary = filter && describeFilter(filter, messages);
 
                   return (
                     <th
@@ -150,7 +152,8 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
             <tbody>
               {table.getRowModel().rows.map((row) => {
                 const rowPath = `${path}[${row.index}]`;
-                const rowLabel = `Zeile ${row.index + 1}`;
+                const rowNumber = row.index + 1;
+                const rowLabel = `${messages.row} ${rowNumber}`;
                 return (
                   <tr key={row.id} className="hover:bg-muted/50">
                     <td className="border-b py-1 pl-1">
@@ -159,8 +162,8 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
                         variant="ghost"
                         size="xs"
                         className="font-mono text-muted-foreground tabular-nums"
-                        title={`${rowLabel} ansehen`}
-                        aria-label={`${rowLabel} ansehen`}
+                        title={messages.viewRow(rowNumber)}
+                        aria-label={messages.viewRow(rowNumber)}
                         onClick={(event) => openDetail(event.currentTarget, { title: rowLabel, path: rowPath, value: row.original })}
                       >
                         {row.index + 1}
@@ -181,12 +184,12 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
                                 "font-mono font-normal",
                                 preview && "h-auto max-w-60 justify-start py-1 text-left whitespace-normal"
                               )}
-                              aria-label={`${field} in ${rowLabel} ansehen`}
+                              aria-label={messages.viewField(field, rowNumber)}
                               onClick={(event) => openDetail(event.currentTarget, { title: field || '""', path: propertyPath(rowPath, field), value })}
                             >
                               {preview
                                 ? <span className="min-w-0 wrap-anywhere">{preview}</span>
-                                : Array.isArray(value) ? `Array (${value.length})` : `Objekt (${Object.keys(value).length})`}
+                                : Array.isArray(value) ? `Array (${value.length})` : `${messages.object} (${Object.keys(value).length})`}
                             </Button>
                           ) : (
                             <ScalarCell value={value} preview={preview} />
@@ -200,7 +203,7 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
               {visibleCount === 0 && (
                 <tr>
                   <td colSpan={columns.length + 1} className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    {search ? "Keine Treffer für die Volltextsuche." : "Keine Zeilen entsprechen den Filtern."}
+                    {search ? messages.noSearchMatches : messages.noFilterMatches}
                   </td>
                 </tr>
               )}
@@ -211,19 +214,21 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
         <span role="status" className="tabular-nums">
-          {formatCount.format(visibleCount)}{limited ? ` von ${formatCount.format(rows.length)}` : ""} {rows.length === 1 && !limited ? "Zeile" : "Zeilen"}
+          {limited
+            ? messages.matchedRowCount(formatCount.format(visibleCount), formatCount.format(rows.length))
+            : messages.rowCount(formatCount.format(visibleCount), visibleCount === 1)}
         </span>
         <div className="flex items-center gap-2">
           {filtered && (
-            <Button type="button" size="xs" variant="outline" onClick={() => table.resetColumnFilters()}>Filter zurücksetzen</Button>
+            <Button type="button" size="xs" variant="outline" onClick={() => table.resetColumnFilters()}>{messages.resetFilters}</Button>
           )}
           {pageCount > 1 && (
             <div className="flex items-center gap-1">
-              <Button type="button" size="icon-xs" variant="outline" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()} aria-label="Vorherige Seite">
+              <Button type="button" size="icon-xs" variant="outline" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()} aria-label={messages.previousPage}>
                 <ChevronLeft aria-hidden="true" />
               </Button>
-              <span className="tabular-nums">Seite {pageIndex + 1} / {pageCount}</span>
-              <Button type="button" size="icon-xs" variant="outline" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()} aria-label="Nächste Seite">
+              <span className="tabular-nums">{messages.page} {pageIndex + 1} / {pageCount}</span>
+              <Button type="button" size="icon-xs" variant="outline" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()} aria-label={messages.nextPage}>
                 <ChevronRight aria-hidden="true" />
               </Button>
             </div>
@@ -251,12 +256,12 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
                     </Dialog.Description>
                   </div>
                   <Dialog.Close asChild>
-                    <Button type="button" size="icon-xs" variant="ghost" aria-label="Details schließen"><X aria-hidden="true" /></Button>
+                    <Button type="button" size="icon-xs" variant="ghost" aria-label={messages.closeDetails}><X aria-hidden="true" /></Button>
                   </Dialog.Close>
                 </div>
                 <pre tabIndex={0} className="min-h-0 overflow-auto bg-[#1e1e1e] p-3 font-mono text-sm text-[#d4d4d4] outline-none focus-visible:ring-2 focus-visible:ring-inset">
                   <HighlightedText
-                    text={stringifyJson(detail.value, 2) ?? "Dieser Wert ist zu tief verschachtelt für die Detailansicht."}
+                    text={stringifyJson(detail.value, 2) ?? messages.tooDeep}
                     search={search}
                   />
                 </pre>
@@ -270,8 +275,9 @@ export function JsonDataTable({ dataset, fields, query }: { dataset: JsonArray; 
 }
 
 function ScalarCell({ value, preview }: { value: CellValue; preview?: ReturnType<typeof searchPreview> }) {
+  const { messages } = useLanguage();
   if (value === undefined) {
-    return <span className="text-muted-foreground" title="Feld fehlt">—<span className="sr-only"> Feld fehlt</span></span>;
+    return <span className="text-muted-foreground" title={messages.missingField}>—<span className="sr-only"> {messages.missingField}</span></span>;
   }
   const text = getCellText(value);
   return (

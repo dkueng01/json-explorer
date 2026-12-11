@@ -1,9 +1,6 @@
-export const WORKSPACE_PANES = {
-  input: "Input JSON",
-  output: "Tabelle",
-};
+export const WORKSPACE_PANES = ["input", "output"] as const;
 
-export type WorkspacePane = keyof typeof WORKSPACE_PANES;
+export type WorkspacePane = (typeof WORKSPACE_PANES)[number];
 const layouts = ["columns", "rows", "output"] as const;
 export type WorkspaceLayout = (typeof layouts)[number];
 export type WorkspaceSizes = Partial<Record<WorkspaceLayout, number>>;

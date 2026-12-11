@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getColumnKeys, type parseInput } from "@/lib/json-table";
 import { cn } from "@/lib/utils";
-import { WORKSPACE_PANES } from "@/lib/workspace-view";
+import { useLanguage } from "@/components/LanguageProvider";
 
 type ExplorerPaneProps = {
   parsed: ReturnType<typeof parseInput>;
@@ -15,6 +15,7 @@ type ExplorerPaneProps = {
 };
 
 export function ExplorerPane({ parsed, error, onHide }: ExplorerPaneProps) {
+  const { common, messages } = useLanguage();
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
@@ -23,7 +24,7 @@ export function ExplorerPane({ parsed, error, onHide }: ExplorerPaneProps) {
     ?? arrays.find((array) => array.rows.length > 0)
     ?? arrays[0];
   const fields = useMemo(() => selected ? getColumnKeys(selected.rows) : [], [selected]);
-  const label = WORKSPACE_PANES.output;
+  const label = messages.panes.output;
 
   return (
     <section aria-label={label} className={cn(
@@ -38,8 +39,8 @@ export function ExplorerPane({ parsed, error, onHide }: ExplorerPaneProps) {
           size="icon-xs"
           className="text-muted-foreground"
           onClick={onHide}
-          aria-label="Tabelle ausblenden"
-          title="Tabelle ausblenden"
+          aria-label={common.hidePane(label)}
+          title={common.hidePane(label)}
         >
           <EyeOff aria-hidden="true" />
         </Button>
@@ -73,8 +74,8 @@ export function ExplorerPane({ parsed, error, onHide }: ExplorerPaneProps) {
               <Input
                 ref={searchInput}
                 type="search"
-                aria-label="Volltextsuche im gewählten Array"
-                placeholder="Volltextsuche …"
+                aria-label={messages.searchLabel}
+                placeholder={messages.search}
                 className="h-8 pr-8 pl-8 text-base md:text-xs [&::-webkit-search-cancel-button]:hidden"
                 value={query}
                 onChange={(event) => setQuery(event.currentTarget.value)}
@@ -85,8 +86,8 @@ export function ExplorerPane({ parsed, error, onHide }: ExplorerPaneProps) {
                   size="icon-xs"
                   variant="ghost"
                   className="absolute inset-y-0 right-1 my-auto text-muted-foreground"
-                  aria-label="Suche leeren"
-                  title="Suche leeren"
+                  aria-label={messages.clearSearch}
+                  title={messages.clearSearch}
                   onClick={() => {
                     setQuery("");
                     searchInput.current?.focus();
@@ -102,10 +103,10 @@ export function ExplorerPane({ parsed, error, onHide }: ExplorerPaneProps) {
       ) : (
         <div className="grid flex-1 place-content-center gap-1 p-4 text-center">
           <p className={cn("text-sm", error && "text-destructive")} role={error ? "alert" : undefined}>
-            {error ?? (parsed.status === "empty" ? "Füge JSON in den Editor ein." : "Kein Array mit JSON-Objekten gefunden.")}
+            {error ?? (parsed.status === "empty" ? messages.pasteJson : messages.noArrays)}
           </p>
           {parsed.status === "valid" && (
-            <p className="text-xs text-muted-foreground">Unterstützt werden Objekt-Arrays auf oberster Ebene und in verschachtelten Feldern.</p>
+            <p className="text-xs text-muted-foreground">{messages.supportedArrays}</p>
           )}
         </div>
       )}

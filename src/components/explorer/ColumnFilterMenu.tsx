@@ -1,5 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { ListFilter } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
+import type { toolMessages } from "@/lib/messages";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -17,8 +19,9 @@ type ColumnFilterMenuProps = {
 };
 
 export function ColumnFilterMenu(props: ColumnFilterMenuProps) {
+  const { messages } = useLanguage();
   const { label, value } = props;
-  const summary = value && describeFilter(value);
+  const summary = value && describeFilter(value, messages);
 
   return (
     <Popover>
@@ -27,8 +30,8 @@ export function ColumnFilterMenu(props: ColumnFilterMenuProps) {
           type="button"
           size="icon-xs"
           variant="ghost"
-          title={summary || `${label} filtern`}
-          aria-label={summary ? `Aktiver Filter für ${label} (${summary})` : `${label} filtern`}
+          title={summary || messages.filter(label)}
+          aria-label={summary ? messages.activeFilter(label, summary) : messages.filter(label)}
           className={cn(
             "text-muted-foreground data-[state=open]:bg-accent",
             value && "bg-violet-100 text-violet-800 hover:bg-violet-200 hover:text-violet-900 data-[state=open]:bg-violet-200 dark:bg-violet-950 dark:text-violet-200 dark:hover:bg-violet-900 dark:hover:text-violet-100 dark:data-[state=open]:bg-violet-900"
@@ -38,7 +41,7 @@ export function ColumnFilterMenu(props: ColumnFilterMenuProps) {
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        aria-label={`Filter für ${label}`}
+        aria-label={messages.filterFor(label)}
         align="start"
         sideOffset={6}
         collisionPadding={12}
@@ -50,20 +53,21 @@ export function ColumnFilterMenu(props: ColumnFilterMenuProps) {
   );
 }
 
-export function describeFilter(filter: ColumnFilter) {
+export function describeFilter(filter: ColumnFilter, messages: typeof toolMessages.de) {
   const conditions: string[] = [];
-  if (filter.text) conditions.push(`Enthält ${JSON.stringify(filter.text)}`);
+  if (filter.text) conditions.push(messages.contains(JSON.stringify(filter.text)));
   if (filter.number) conditions.push(`${filter.operator ?? "="} ${filter.number}`);
-  if (filter.values) conditions.push(filter.values.map(formatOption).join(", ") || "Keine Werte");
+  if (filter.values) conditions.push(filter.values.map((option) => formatOption(option, messages.missingField)).join(", ") || messages.noValues);
   return conditions.join(" · ");
 }
 
-function formatOption(option: NonNullable<ColumnFilter["values"]>[number]) {
-  if (option === undefined) return "Feld fehlt";
+function formatOption(option: NonNullable<ColumnFilter["values"]>[number], missingField: string) {
+  if (option === undefined) return missingField;
   return typeof option === "string" ? JSON.stringify(option) : String(option);
 }
 
 function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuProps) {
+  const { messages } = useLanguage();
   const id = useId();
   const { numeric, options } = useMemo(() => getFilterChoices(rows, field), [rows, field]);
   const filter = value ?? {};
@@ -81,7 +85,7 @@ function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuP
         <p className="truncate font-mono text-xs font-semibold" title={label}>{label}</p>
         {value && (
           <Button type="button" variant="ghost" size="xs" onClick={() => onChange(undefined)}>
-            Zurücksetzen
+            {messages.reset}
           </Button>
         )}
       </div>
@@ -92,8 +96,8 @@ function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuP
         </div>
       ) : (
         <Input
-          aria-label="Enthält Text"
-          placeholder="Enthält Text …"
+          aria-label={messages.containsText}
+          placeholder={messages.containsText}
           className="h-8"
           type="search"
           value={filter.text ?? ""}
@@ -103,18 +107,18 @@ function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuP
 
       {supportsValues && (
         <fieldset className="min-w-0 border-t pt-2">
-          <legend className="sr-only">Werte auswählen</legend>
+          <legend className="sr-only">{messages.chooseValues}</legend>
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="px-1 text-xs text-muted-foreground">Werte</span>
+            <span className="px-1 text-xs text-muted-foreground">{messages.values}</span>
             <div className="flex gap-1">
-              <Button type="button" size="xs" variant="ghost" onClick={() => update({ values: undefined })}>Alle</Button>
-              <Button type="button" size="xs" variant="ghost" onClick={() => update({ values: [] })}>Keine</Button>
+              <Button type="button" size="xs" variant="ghost" onClick={() => update({ values: undefined })}>{messages.all}</Button>
+              <Button type="button" size="xs" variant="ghost" onClick={() => update({ values: [] })}>{messages.none}</Button>
             </div>
           </div>
           <div className="max-h-44 overflow-y-auto">
             {options.map((option, index) => {
               const checked = selected.includes(option);
-              const optionLabel = formatOption(option);
+              const optionLabel = formatOption(option, messages.missingField);
               const optionId = `${id}-${index}`;
               return (
                 <label key={index} htmlFor={optionId} className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent">
@@ -139,6 +143,7 @@ function FilterFields({ field, label, rows, value, onChange }: ColumnFilterMenuP
 }
 
 function NumberFilter({ filter, update }: { filter: ColumnFilter; update: (changes: ColumnFilter) => void }) {
+  const { messages } = useLanguage();
   const [draftOperator, setDraftOperator] = useState(filter.operator ?? NUMBER_OPERATORS[0]);
   const operator = filter.operator ?? draftOperator;
   return (
@@ -152,7 +157,7 @@ function NumberFilter({ filter, update }: { filter: ColumnFilter; update: (chang
           if (filter.number) update({ operator: nextOperator });
         }}
       >
-        <SelectTrigger aria-label="Vergleich" size="sm" className="shrink-0 gap-1 px-2 font-mono">
+        <SelectTrigger aria-label={messages.comparison} size="sm" className="shrink-0 gap-1 px-2 font-mono">
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" align="start" className="min-w-0">
@@ -160,8 +165,8 @@ function NumberFilter({ filter, update }: { filter: ColumnFilter; update: (chang
         </SelectContent>
       </Select>
       <Input
-        aria-label="Zahl"
-        placeholder="Zahl"
+        aria-label={messages.number}
+        placeholder={messages.number}
         className="h-8"
         type="number"
         step="any"

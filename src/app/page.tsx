@@ -5,6 +5,7 @@ import type { OnMount } from "@monaco-editor/react";
 import { CodeEditor } from "@/components/editor/CodeEditor";
 import { ResizableGrid } from "@/components/editor/ResizableGrid";
 import { ViewControls } from "@/components/editor/ViewControls";
+import { useLanguage } from "@/components/LanguageProvider";
 import { JsonToolsMenu } from "@/components/JsonToolsMenu";
 import { ExplorerPane } from "@/components/explorer/ExplorerPane";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,6 @@ import { parseInput } from "@/lib/json-table";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_WORKSPACE_VIEW,
-  WORKSPACE_PANES,
   loadWorkspaceView,
   saveWorkspaceView,
   type WorkspacePane,
@@ -38,6 +38,7 @@ const EXAMPLE = JSON.stringify({
 }, null, 2);
 
 export default function JsonExplorerPage() {
+  const { common, messages } = useLanguage();
   const [input, setInput] = useState(EXAMPLE);
   const [inputEditor, setInputEditor] = useState<Parameters<OnMount>[0] | null>(null);
   const [view, setView] = useState(DEFAULT_WORKSPACE_VIEW);
@@ -49,7 +50,7 @@ export default function JsonExplorerPage() {
 
   const parsed = useMemo(() => parseInput(input), [input]);
   const inputSize = useMemo(() => new TextEncoder().encode(input).length, [input]);
-  const error = parsed.status === "invalid" ? "Ungültiges JSON. Prüfe die Eingabe." : null;
+  const error = parsed.status === "invalid" ? messages.invalidInput : null;
 
   function updateView(nextView: WorkspaceView) {
     setView(nextView);
@@ -69,11 +70,11 @@ export default function JsonExplorerPage() {
   const anyPaneVisible = panes.input || panes.output;
 
   return (
-    <main aria-label="JSON-Arbeitsbereich" className="flex h-dvh w-full flex-col gap-3 bg-background p-3 text-foreground md:p-4">
+    <main aria-label={common.workspace} className="flex h-dvh w-full flex-col gap-3 bg-background p-3 text-foreground md:p-4">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div hidden={!view.showIntro}>
           <h1 className="text-lg font-semibold tracking-tight">JSON Explorer</h1>
-          <p className="text-xs text-muted-foreground">Erkunde JSON-Arrays als Tabelle. Filtere und sortiere Spalten direkt im Browser.</p>
+          <p className="text-xs text-muted-foreground">{messages.description}</p>
         </div>
 
         <div className="relative z-20 ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
@@ -83,7 +84,7 @@ export default function JsonExplorerPage() {
               error ? "text-destructive" : parsed.status === "valid" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"
             )}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-              {error ? "Fehler" : parsed.status === "valid" ? "Gültig" : "Bereit"}
+              {error ? common.error : parsed.status === "valid" ? common.valid : messages.ready}
             </span>
           </div>
 
@@ -103,7 +104,7 @@ export default function JsonExplorerPage() {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {!anyPaneVisible && (
           <div className="grid flex-1 place-content-center justify-items-center gap-3 rounded-md border border-dashed p-6 text-center">
-            <p className="text-sm text-muted-foreground">Alle Fenster sind ausgeblendet.</p>
+            <p className="text-sm text-muted-foreground">{messages.allPanesHidden}</p>
             <Button
               type="button"
               size="sm"
@@ -113,7 +114,7 @@ export default function JsonExplorerPage() {
                 updateView({ ...view, panes: DEFAULT_WORKSPACE_VIEW.panes });
               }}
             >
-              Alle Fenster einblenden
+              {common.showAllPanes}
             </Button>
           </div>
         )}
@@ -124,7 +125,7 @@ export default function JsonExplorerPage() {
           content={{
             input: (
               <CodeEditor
-                label={WORKSPACE_PANES.input}
+                label={messages.panes.input}
                 value={input}
                 onChange={setInput}
                 onMount={setInputEditor}
@@ -134,7 +135,7 @@ export default function JsonExplorerPage() {
                 actions={(
                   <>
                     <Button type="button" size="xs" variant="outline" onClick={() => setInput(EXAMPLE)} disabled={input === EXAMPLE}>
-                      Beispiel
+                      {messages.example}
                     </Button>
                     <Button
                       type="button"
@@ -143,7 +144,7 @@ export default function JsonExplorerPage() {
                       onClick={() => void inputEditor?.getAction("editor.action.formatDocument")?.run()}
                       disabled={!inputEditor || parsed.status !== "valid"}
                     >
-                      Formatieren
+                      {messages.format}
                     </Button>
                   </>
                 )}
